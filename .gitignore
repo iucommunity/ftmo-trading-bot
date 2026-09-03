@@ -26,3 +26,6 @@ state/
 Thumbs.db
 .idea/
 .vscode/
+
+# Local, machine-specific config (the example is the tracked template)
+config/config.toml
