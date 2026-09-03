@@ -1,0 +1,28 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+
+# Secrets & credentials -- NEVER commit these
+.env
+.env.*
+!.env.example
+secrets.toml
+credentials.json
+
+# Runtime artifacts
+logs/
+data/cache/
+state/
+*.log
+*.sqlite
+*.db
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
