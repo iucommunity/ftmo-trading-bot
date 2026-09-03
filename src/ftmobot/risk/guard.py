@@ -59,6 +59,7 @@ class RiskLimits:
     min_free_margin_frac: float = 0.30
     stop_at_profit_target: bool = True
     target_buffer_pct: float = 0.005
+    compliance_risk_frac: float = 0.10
 
 
 class RiskGuard:
@@ -116,13 +117,31 @@ class RiskGuard:
     def risk_budget(self, snapshot: AccountSnapshot) -> float:
         """Money to risk on the next trade, capped by remaining headroom."""
         nominal = snapshot.equity * self.limits.risk_per_trade_pct
+        if self.target_reached(snapshot) and not self.objectives_complete(snapshot):
+            # The target is banked but FTMO's minimum trading days are not met,
+            # so we still have to place trades. There is nothing left to win and
+            # everything to lose: risk the minimum needed to simply be present.
+            nominal *= self.limits.compliance_risk_frac
         return max(0.0, min(nominal, self.daily_room(snapshot), self.total_room(snapshot)))
 
     def target_reached(self, snapshot: AccountSnapshot) -> bool:
+        """Equity is past the profit target. Not the same as having passed."""
         if self.rules.profit_target <= 0:
             return False
         cushion = self.rules.initial_capital * self.limits.target_buffer_pct
         return snapshot.equity >= self.rules.target_equity + cushion
+
+    @property
+    def days_traded(self) -> int:
+        return len(self.state.traded_days)
+
+    def objectives_complete(self, snapshot: AccountSnapshot) -> bool:
+        """Every FTMO objective met, not merely the profit one.
+
+        Hitting 10% on day two and stopping would fail the challenge on the
+        four-trading-day minimum, so the target alone must not halt the bot.
+        """
+        return self.target_reached(snapshot) and self.days_traded >= self.rules.min_trading_days
 
     # ---- checks ----------------------------------------------------------
 
@@ -172,10 +191,11 @@ class RiskGuard:
         if self.state.day_halted:
             return RiskDecision.deny(f"trading halted for today: {self.state.halt_reason}")
 
-        if self.limits.stop_at_profit_target and self.target_reached(snapshot):
+        if self.limits.stop_at_profit_target and self.objectives_complete(snapshot):
             return RiskDecision.deny(
-                f"profit target reached: equity {snapshot.equity:.2f} vs target "
-                f"{self.rules.target_equity:.2f}; stop trading, do not give it back",
+                f"all objectives met: equity {snapshot.equity:.2f} vs target "
+                f"{self.rules.target_equity:.2f} over {self.days_traded} trading days; "
+                f"stop trading, do not give it back",
                 flatten=True,
             )
 

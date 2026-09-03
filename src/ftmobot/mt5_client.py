@@ -123,6 +123,7 @@ def positions_from_mt5(records: Sequence[Any]) -> list[OpenPosition]:
                 take_profit=target,
                 profit=float(getattr(record, "profit", 0.0)),
                 opened_at=datetime.fromtimestamp(int(record.time), tz=timezone.utc),
+                magic=int(getattr(record, "magic", 0)),
             )
         )
     return out

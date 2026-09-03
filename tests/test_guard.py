@@ -135,10 +135,33 @@ def test_daily_budget_exhaustion_stops_trading(guard: RiskGuard) -> None:
     assert decision.details.get("flatten") is not True  # stop opening, do not panic-close
 
 
-def test_profit_target_stops_trading(guard: RiskGuard) -> None:
+def test_hitting_the_target_early_does_not_stop_trading(guard: RiskGuard) -> None:
+    """Stopping at 10% on day two would fail the four-trading-day minimum."""
     decision = guard.check_health(snapshot(110_600.0, balance=110_600.0))
+    assert decision.allowed
+    assert guard.target_reached(snapshot(110_600.0))
+    assert not guard.objectives_complete(snapshot(110_600.0))
+
+
+def test_trading_stops_once_every_objective_is_met(guard: RiskGuard) -> None:
+    guard.state.traded_days = ["2026-09-01", "2026-09-02", "2026-09-03", "2026-09-04"]
+    decision = guard.check_health(snapshot(110_600.0, balance=110_600.0))
+
     assert not decision.allowed
-    assert "profit target reached" in decision.reason
+    assert "all objectives met" in decision.reason
+
+
+def test_risk_drops_to_compliance_size_once_the_target_is_banked(guard: RiskGuard) -> None:
+    """Target hit, days short: keep showing up, but stop trying to win."""
+    banked = snapshot(110_600.0, balance=110_600.0)
+    guard.on_snapshot(banked)
+
+    full = 110_600.0 * RiskLimits().risk_per_trade_pct
+    assert guard.risk_budget(banked) == pytest.approx(full * RiskLimits().compliance_risk_frac)
+
+    guard.state.traded_days = ["2026-09-01", "2026-09-02", "2026-09-03", "2026-09-04"]
+    # Objectives complete: check_health halts entirely, so budget is moot.
+    assert not guard.check_health(banked).allowed
 
 
 def test_kill_switch_blocks_everything(guard: RiskGuard) -> None:

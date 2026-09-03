@@ -90,6 +90,7 @@ class OpenPosition:
     take_profit: float | None = None
     profit: float = 0.0
     opened_at: datetime | None = None
+    magic: int = 0
 
     def worst_case_loss(self, spec: SymbolSpec, current_price: float) -> float:
         """Money still at risk if this position runs to its stop.
