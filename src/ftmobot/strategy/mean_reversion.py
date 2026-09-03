@@ -32,15 +32,28 @@ from ftmobot.types import OpenPosition, OrderIntent, Side
 
 @dataclass(frozen=True)
 class MeanReversionParams:
+    """Defaults chosen from the geometry study in docs/geometry-study.md.
+
+    Two of them are counter-intuitive and were set by measurement:
+
+    ``min_reward_risk = 1.5`` -- the target sits at the mean while the stop sits
+    2 ATR away, so a permissive floor here waves through trades that need a ~67%
+    win rate to break even. The strategy delivers about 62%, so those trades are
+    a slow, confident bleed.
+
+    ``exit_z = 0.0`` -- exiting a quarter-sigma early forfeits the last of the
+    move while still paying the full round turn. Wait for the mean.
+    """
+
     lookback: int = 20
     entry_z: float = 2.0
-    exit_z: float = 0.25
+    exit_z: float = 0.0
     atr_period: int = 14
     stop_atr_mult: float = 2.0
     adx_period: int = 14
     adx_max: float = 25.0
     max_bars_held: int = 24
-    min_reward_risk: float = 0.5
+    min_reward_risk: float = 1.5
 
     def __post_init__(self) -> None:
         if self.entry_z <= 0:

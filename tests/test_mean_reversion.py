@@ -23,7 +23,7 @@ def calm_market(n: int = 120, seed: int = 7) -> np.ndarray:
 
 def test_fades_an_oversold_spike_in_a_calm_market(strategy: MeanReversionStrategy) -> None:
     closes = calm_market()
-    closes[-1] = closes[:-1].mean() - 0.0030  # a sharp, unexplained drop
+    closes[-1] = closes[:-1].mean() - 0.0050  # a sharp, unexplained drop
 
     intent = strategy.entry("EURUSD", make_bars(closes))
 
@@ -36,7 +36,7 @@ def test_fades_an_oversold_spike_in_a_calm_market(strategy: MeanReversionStrateg
 
 def test_fades_an_overbought_spike(strategy: MeanReversionStrategy) -> None:
     closes = calm_market()
-    closes[-1] = closes[:-1].mean() + 0.0030
+    closes[-1] = closes[:-1].mean() + 0.0050
 
     intent = strategy.entry("EURUSD", make_bars(closes))
 
@@ -72,7 +72,7 @@ def test_skips_trades_where_the_mean_is_too_close_to_be_worth_the_risk() -> None
     """A stretched price with a distant stop is not automatically a good trade."""
     greedy = MeanReversionStrategy(MeanReversionParams(min_reward_risk=50.0))
     closes = calm_market()
-    closes[-1] = closes[:-1].mean() - 0.0030
+    closes[-1] = closes[:-1].mean() - 0.0050
     assert greedy.entry("EURUSD", make_bars(closes)) is None
 
 
@@ -91,15 +91,16 @@ def test_time_stop_closes_a_stale_trade(strategy: MeanReversionStrategy) -> None
 
 
 def test_closes_once_price_returns_to_the_mean(strategy: MeanReversionStrategy) -> None:
-    bars = make_bars(calm_market())  # price sitting at its anchor, z near zero
-    signal = strategy.exit(position(), bars, bars_held=3)
+    closes = calm_market()
+    closes[-1] = closes[-21:-1].mean() + 0.0002  # back at (just past) the anchor
+    signal = strategy.exit(position(), make_bars(closes), bars_held=3)
     assert signal.close
     assert "reverted" in signal.reason
 
 
 def test_holds_while_the_trade_is_still_stretched(strategy: MeanReversionStrategy) -> None:
     closes = calm_market()
-    closes[-1] = closes[:-1].mean() - 0.0030  # still far below the mean
+    closes[-1] = closes[:-1].mean() - 0.0050  # still far below the mean
     signal = strategy.exit(position(), make_bars(closes), bars_held=3)
     assert not signal.close
 
