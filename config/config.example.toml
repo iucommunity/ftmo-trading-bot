@@ -9,6 +9,7 @@ phase = "challenge"     # "challenge" (10% target) | "verification" (5%)
 symbols = ["EURUSD", "GBPUSD", "USDJPY", "XAUUSD", "US30", "NAS100", "GER40"]
 timeframe = "H1"
 server_timezone = "Europe/Helsinki"   # FTMO servers run on EET/EEST
+correlation_lookback = 500            # bars used to measure correlation
 enforce_min_trading_days = true
 
 [risk]
@@ -20,6 +21,11 @@ daily_budget_frac = 0.60
 total_budget_frac = 0.70
 max_open_positions = 4
 max_positions_per_symbol = 1
+# Concentration: four positions each risking 0.4% look diversified, but if
+# they all express one view they are a single 1.6% bet wearing four hats.
+max_cluster_risk_pct = 0.010          # 1% of equity in any one correlated bet
+correlation_threshold = 0.60          # above this, positions count as one bet
+max_positions_per_cluster = 2
 max_new_trades_per_day = 6
 min_free_margin_frac = 0.30
 stop_at_profit_target = true

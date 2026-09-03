@@ -32,6 +32,7 @@ import pandas as pd
 
 from ftmobot.clock import FTMOClock
 from ftmobot.config import AppConfig
+from ftmobot.correlation import CorrelationModel
 from ftmobot.execution import Executor
 from ftmobot.mt5_client import BAR_MINUTES, MT5Client
 from ftmobot.risk.guard import RiskGuard
@@ -79,6 +80,7 @@ class TradingBot:
             dry_run=config.dry_run,
         )
         self.specs: dict[str, SymbolSpec] = {}
+        self.correlation = CorrelationModel()
         self._last_bar: dict[str, pd.Timestamp] = {}
 
     # ---- setup -----------------------------------------------------------
@@ -191,20 +193,34 @@ class TradingBot:
                     closed.append(position.symbol)
         return closed
 
+    def _fetch_bars(self) -> dict[str, pd.DataFrame]:
+        bars: dict[str, pd.DataFrame] = {}
+        for symbol in self.tradable:
+            try:
+                bars[symbol] = self.closed_bars(symbol)
+            except Exception as exc:
+                logger.error("no bars for %s: %s", symbol, exc)
+        return bars
+
     def _consider_entries(
         self, snapshot: AccountSnapshot, positions: Sequence[OpenPosition], report: TickReport
     ) -> None:
+        bars_by_symbol = self._fetch_bars()
+        if not bars_by_symbol:
+            return
+
+        # Rebuild the correlation view from exactly the bars the signals see,
+        # so the concentration check and the entry logic never disagree about
+        # what the market just did.
+        self.correlation = CorrelationModel.from_data(
+            bars_by_symbol, self.config.correlation_lookback
+        )
+
         held_symbols = {p.symbol for p in positions}
         prices = self._prices(positions)
 
-        for symbol in self.tradable:
+        for symbol, bars in bars_by_symbol.items():
             if symbol in held_symbols:
-                continue
-
-            try:
-                bars = self.closed_bars(symbol)
-            except Exception as exc:
-                logger.error("no bars for %s: %s", symbol, exc)
                 continue
 
             # One decision per bar. Without this the loop would re-signal every
@@ -224,7 +240,8 @@ class TradingBot:
                 continue
 
             decision = self.guard.evaluate(
-                snapshot, intent, sizing.volume, spec, positions, self.specs, prices
+                snapshot, intent, sizing.volume, spec, positions, self.specs, prices,
+                correlation=self.correlation,
             )
             if not decision.allowed:
                 logger.info("guard refused %s: %s", symbol, decision.reason)

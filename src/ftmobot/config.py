@@ -49,6 +49,7 @@ class AppConfig:
     strategy: MeanReversionParams
     symbols: list[str]
     timeframe: str = "H1"
+    correlation_lookback: int = 500
     server_timezone: str = DEFAULT_SERVER_TIMEZONE
     terminal_path: str | None = None
     magic: int = 785_412
@@ -97,6 +98,7 @@ class AppConfig:
             strategy=MeanReversionParams(**raw.get("strategy", {})),
             symbols=list(trading.get("symbols", ["EURUSD"])),
             timeframe=str(trading.get("timeframe", "H1")),
+            correlation_lookback=int(trading.get("correlation_lookback", 500)),
             server_timezone=str(trading.get("server_timezone", DEFAULT_SERVER_TIMEZONE)),
             terminal_path=runtime.get("terminal_path") or None,
             magic=int(runtime.get("magic", 785_412)),

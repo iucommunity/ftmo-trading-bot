@@ -22,6 +22,7 @@ from dataclasses import dataclass, field
 from typing import Mapping, Sequence
 
 from ftmobot.clock import FTMOClock
+from ftmobot.correlation import CorrelationModel, cluster_exposure, position_risks
 from ftmobot.risk.rules import FTMORules
 from ftmobot.risk.sizing import portfolio_worst_case_loss
 from ftmobot.state import BotState
@@ -60,6 +61,9 @@ class RiskLimits:
     stop_at_profit_target: bool = True
     target_buffer_pct: float = 0.005
     compliance_risk_frac: float = 0.10
+    max_cluster_risk_pct: float = 0.010
+    correlation_threshold: float = 0.60
+    max_positions_per_cluster: int = 2
 
 
 class RiskGuard:
@@ -210,6 +214,7 @@ class RiskGuard:
         open_positions: Sequence[OpenPosition] = (),
         specs: Mapping[str, SymbolSpec] | None = None,
         prices: Mapping[str, float] | None = None,
+        correlation: CorrelationModel | None = None,
     ) -> RiskDecision:
         """The gate. Approve or refuse one specific proposed position."""
         health = self.check_health(snapshot)
@@ -284,6 +289,29 @@ class RiskGuard:
                 worst_case=combined,
                 total_room=total_room,
             )
+
+        # -- concentration: are these positions actually one bet?
+        if correlation is not None and not correlation.empty:
+            risks = position_risks(open_positions, specs or {}, prices or {})
+            exposure, members = cluster_exposure(
+                intent.symbol, intent.side, new_risk, open_positions, risks,
+                correlation, self.limits.correlation_threshold,
+            )
+            if len(members) > self.limits.max_positions_per_cluster:
+                return RiskDecision.deny(
+                    f"{intent.symbol} would be position {len(members)} in one correlated "
+                    f"cluster ({', '.join(members)}), limit "
+                    f"{self.limits.max_positions_per_cluster}",
+                    cluster=members,
+                )
+            cap = snapshot.equity * self.limits.max_cluster_risk_pct
+            if exposure > cap:
+                return RiskDecision.deny(
+                    f"correlated exposure {exposure:.2f} across {', '.join(members)} "
+                    f"exceeds the {cap:.2f} single-bet cap; these positions move together",
+                    cluster=members,
+                    cluster_risk=exposure,
+                )
 
         if snapshot.equity > 0 and self.limits.min_free_margin_frac > 0 and snapshot.margin > 0:
             free_frac = snapshot.margin_free / snapshot.equity
