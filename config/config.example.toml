@@ -1,0 +1,49 @@
+# Copy to config/config.toml and edit. Credentials go in .env, never here.
+
+[account]
+initial_capital = 100000.0
+variant = "2-step"      # "2-step" | "1-step" | "funded"
+phase = "challenge"     # "challenge" (10% target) | "verification" (5%)
+
+[trading]
+symbols = ["EURUSD", "GBPUSD", "USDJPY", "XAUUSD", "US30", "NAS100", "GER40"]
+timeframe = "H1"
+server_timezone = "Europe/Helsinki"   # FTMO servers run on EET/EEST
+enforce_min_trading_days = true
+
+[risk]
+# These sit strictly inside FTMO's own limits. On a $100k 2-Step account:
+#   FTMO daily loss  $5,000  ->  we stop at $3,000  (daily_budget_frac)
+#   FTMO equity floor $90,000 -> we stop at $93,000 (total_budget_frac)
+risk_per_trade_pct = 0.004      # 0.4% -- $400 on $100k
+daily_budget_frac = 0.60
+total_budget_frac = 0.70
+max_open_positions = 4
+max_positions_per_symbol = 1
+max_new_trades_per_day = 6
+min_free_margin_frac = 0.30
+stop_at_profit_target = true
+target_buffer_pct = 0.005
+
+[strategy]
+# Defaults come from docs/geometry-study.md. Do not lower min_reward_risk
+# without re-running that study: at 0.5 the strategy bleeds.
+lookback = 20
+entry_z = 2.0
+exit_z = 0.0
+atr_period = 14
+stop_atr_mult = 2.0
+adx_period = 14
+adx_max = 25.0
+max_bars_held = 24
+min_reward_risk = 1.5
+
+[runtime]
+terminal_path = "C:/Program Files/MetaTrader 5/terminal64.exe"
+dry_run = true          # KEEP TRUE until you have watched it decide for a while
+magic = 785412
+deviation_points = 20
+poll_seconds = 30
+state_path = "state/bot_state.json"
+data_dir = "data"
+log_dir = "logs"
