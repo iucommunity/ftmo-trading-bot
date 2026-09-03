@@ -63,9 +63,9 @@ class MeanReversionStrategy(Strategy):
         # ADX needs roughly two full smoothing windows to settle.
         return max(p.lookback, p.atr_period, p.adx_period * 3) + 1
 
-    # ---- helpers ---------------------------------------------------------
+    # ---- vectorised core -------------------------------------------------
 
-    def indicators(self, bars: pd.DataFrame) -> pd.DataFrame:
+    def precompute(self, bars: pd.DataFrame) -> pd.DataFrame:
         p = self.params
         close = bars["close"]
         return pd.DataFrame(
@@ -78,24 +78,16 @@ class MeanReversionStrategy(Strategy):
             index=bars.index,
         )
 
-    # ---- entry -----------------------------------------------------------
+    # Kept as an alias: reads better at call sites that want the whole frame.
+    indicators = precompute
 
-    def entry(self, symbol: str, bars: pd.DataFrame) -> OrderIntent | None:
-        if not self.ready(bars):
-            return None
-
+    def entry_from(self, symbol: str, price: float, row: pd.Series) -> OrderIntent | None:
         p = self.params
-        latest = self.indicators(bars).iloc[-1]
-        if latest.isna().any():
+        if row is None or row.isna().any():
             return None
 
-        price = float(bars["close"].iloc[-1])
-        z, mean, bar_atr, trend = (
-            float(latest["z"]),
-            float(latest["mean"]),
-            float(latest["atr"]),
-            float(latest["adx"]),
-        )
+        z, mean = float(row["z"]), float(row["mean"])
+        bar_atr, trend = float(row["atr"]), float(row["adx"])
 
         if bar_atr <= 0 or not np.isfinite(bar_atr):
             return None
@@ -115,8 +107,8 @@ class MeanReversionStrategy(Strategy):
         stop_loss = price - side.sign * stop_distance
         take_profit = mean
 
-        # The mean must actually lie beyond the entry in our direction, and far
-        # enough to be worth the risk taken.
+        # The mean must lie beyond the entry in our direction, and far enough
+        # to be worth the risk taken.
         reward = (take_profit - price) * side.sign
         if reward <= 0 or reward / stop_distance < p.min_reward_risk:
             return None
@@ -130,18 +122,18 @@ class MeanReversionStrategy(Strategy):
             reason=f"z={z:+.2f} adx={trend:.1f} rr={reward / stop_distance:.2f}",
         )
 
-    # ---- exit ------------------------------------------------------------
-
-    def exit(self, position: OpenPosition, bars: pd.DataFrame, bars_held: int) -> ExitSignal:
+    def exit_from(
+        self, position: OpenPosition, row: pd.Series | None, bars_held: int
+    ) -> ExitSignal:
         p = self.params
 
         if bars_held >= p.max_bars_held:
             return ExitSignal(True, f"time stop: held {bars_held} bars with no resolution")
 
-        if not self.ready(bars):
+        if row is None:
             return HOLD
 
-        z = float(self.indicators(bars)["z"].iloc[-1])
+        z = float(row["z"])
         if np.isnan(z):
             return HOLD
 
