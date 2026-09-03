@@ -32,6 +32,10 @@ That gap is the budget for slippage, weekend gaps and swap fees.
 - **A mid-day restart cannot forget a drawdown.** The daily baseline is written
   to disk when the trading day opens, never re-derived from current equity, so
   a crash at $97.5k does not hand the bot a fresh $3k of headroom.
+- **Positions that look diversified may be one bet.** Four positions each
+  risking 0.4% are a single 1.6% bet if they all express the same view, so
+  correlation is measured directionally: a hedge correctly does not count
+  against the concentration limit, a doubled bet does.
 - **Hitting the profit target does not stop the bot.** FTMO also requires four
   trading days, so "objectives complete" means both. Once the target is banked
   but the days are short, risk drops to a tenth of normal: keep showing up, stop
@@ -45,6 +49,7 @@ src/ftmobot/
   clock.py         the 00:00 Europe/Prague FTMO day boundary (DST-aware)
   state.py         atomically persisted daily baseline
   indicators.py    SMA, z-score, ATR, ADX -- all causal, tested for look-ahead
+  correlation.py   directional correlation and concentration measurement
   risk/
     rules.py       FTMO objectives as money levels (2-step, 1-step, funded)
     sizing.py      lot sizing that never rounds up
@@ -55,11 +60,13 @@ src/ftmobot/
   backtest/
     engine.py      bar-by-bar, drives the live guard and strategy unchanged
     metrics.py     scored the way FTMO scores an account
+    walkforward.py fit on one window, test on the next unseen one
   mt5_client.py    the only module that imports MetaTrader5
   execution.py     the only module that can lose money
   bot.py           orchestration
-scripts/           check_connection, download_history, backtest, run_bot
-docs/              geometry-study.md
+scripts/           check_connection, download_history, backtest,
+                   walk_forward, run_bot
+docs/              geometry-study.md, validation.md
 ```
 
 ## Setup
@@ -104,9 +111,12 @@ real broker numbers, no backtest result from this repo should be believed.
 
 ## What has not been established
 
-- **No edge has been demonstrated.** Everything so far is synthetic. The
-  geometry study proves the mechanics are sound and the trade geometry is no
-  longer self-defeating, and nothing beyond that.
+- **No edge has been demonstrated. Worse: walk-forward found none.** On
+  synthetic data the strategy's in-sample expectancy of +0.04 to +0.87 R
+  collapsed to −0.021 R out of sample, across 0 passing attempts out of 5.
+  See [docs/validation.md](docs/validation.md). The risk engine held perfectly
+  throughout — zero breaches — so what is missing is the edge, not the safety.
+  No money should go near this until the same study runs on real FTMO data.
 - **Nothing has touched a live terminal.** The MT5 conversions are unit-tested
   against fabricated broker records, which is not the same as working.
 - **Parameters are not tuned.** They were set from one synthetic series, and
